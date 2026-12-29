@@ -179,33 +179,58 @@ with tab_charts:
 # ----- Map tab ---------------------------------------------------
 with tab_map:
     st.subheader("World map")
-    map_label = st.selectbox("Colour countries by", list(METRICS.keys()), key="map_metric")
+    m1, m2 = st.columns([2, 1])
+    map_label = m1.selectbox("Show", list(METRICS.keys()), key="map_metric")
+    map_style = m2.radio("Map style", ["Bubbles", "Shaded countries"], horizontal=True)
     map_col = METRICS[map_label]
 
-    map_df = filtered_df[filtered_df["codes.alpha_3"].str.len() == 3].copy()
-    use_log = map_col in ("population", "area.kilometers", "density")
-    if use_log:
-        map_df["colour_value"] = np.log10(map_df[map_col] + 1)
-        colour_title = f"log10({map_label})"
+    if map_style == "Bubbles":
+        # Bubble map: every country appears at its coordinates, including tiny
+        # islands and places without an ISO code. Bubble area = chosen measure.
+        bubble_df = filtered_df[filtered_df[map_col] > 0]
+        fig_map = px.scatter_geo(
+            bubble_df, lat="coordinates.lat", lon="coordinates.lng",
+            size=map_col, color="region", hover_name="country",
+            hover_data={map_col: ":,.1f", "coordinates.lat": False,
+                        "coordinates.lng": False},
+            size_max=45, projection="natural earth",
+            labels={map_col: map_label},
+        )
+        fig_map.update_layout(height=550, margin={"l": 0, "r": 0, "t": 0, "b": 0})
+        st.plotly_chart(fig_map, width="stretch")
+        st.caption("Bubble size shows the chosen measure and colour shows the region. "
+                   "Places with a value of 0 are not drawn.")
+        if map_col == "density":
+            st.caption("Tip: a few tiny places (Macau, Monaco, Singapore) have very "
+                       "high density and get the biggest bubbles. The Shaded view "
+                       "uses a log scale and shows density patterns more evenly.")
     else:
-        map_df["colour_value"] = map_df[map_col]
-        colour_title = map_label
+        # Shaded map: needs an official ISO code to find each country's outline
+        map_df = filtered_df[filtered_df["codes.alpha_3"].str.len() == 3].copy()
+        use_log = map_col in ("population", "area.kilometers", "density")
+        if use_log:
+            map_df["colour_value"] = np.log10(map_df[map_col] + 1)
+            colour_title = f"log10({map_label})"
+        else:
+            map_df["colour_value"] = map_df[map_col]
+            colour_title = map_label
 
-    fig_map = px.choropleth(
-        map_df, locations="codes.alpha_3", color="colour_value",
-        hover_name="country", hover_data={map_col: ":,.1f", "colour_value": False},
-        color_continuous_scale="Viridis",
-        labels={"colour_value": colour_title, map_col: map_label},
-    )
-    fig_map.update_layout(height=550, margin={"l": 0, "r": 0, "t": 0, "b": 0})
-    st.plotly_chart(fig_map, width="stretch")
+        fig_map = px.choropleth(
+            map_df, locations="codes.alpha_3", color="colour_value",
+            hover_name="country", hover_data={map_col: ":,.1f", "colour_value": False},
+            color_continuous_scale="Viridis", projection="natural earth",
+            labels={"colour_value": colour_title, map_col: map_label},
+        )
+        fig_map.update_layout(height=550, margin={"l": 0, "r": 0, "t": 0, "b": 0})
+        st.plotly_chart(fig_map, width="stretch")
 
-    not_mapped = filtered_df.loc[
-        ~filtered_df.index.isin(map_df.index) | (filtered_df["codes.alpha_3"] == "UNK"),
-        "country",
-    ].tolist()
-    if not_mapped:
-        st.caption("Not shown on the map (no official ISO code): " + ", ".join(not_mapped))
+        not_mapped = filtered_df.loc[
+            ~filtered_df.index.isin(map_df.index) | (filtered_df["codes.alpha_3"] == "UNK"),
+            "country",
+        ].tolist()
+        if not_mapped:
+            st.caption("Not shown on this map (no official ISO code): "
+                       + ", ".join(not_mapped) + ". Switch to Bubbles to see them.")
 
 # ----- Table tab -------------------------------------------------
 with tab_table:
