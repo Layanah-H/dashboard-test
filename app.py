@@ -84,6 +84,24 @@ c2.metric("Total population", f"{filtered_df['population'].sum():,}")
 c3.metric("Median area (km²)", f"{filtered_df['area.kilometers'].median():,.0f}")
 c4.metric("Median density (people/km²)", f"{filtered_df['density'].median():,.1f}")
 
+
+def style_map(fig):
+    """Shared look for both maps: country outlines, light ocean, no frame,
+    Antarctica cropped, legend under the map."""
+    fig.update_geos(
+        showcountries=True, countrycolor="#bbbbbb",
+        showcoastlines=True, coastlinecolor="#999999",
+        showland=True, landcolor="#f2f2f2",
+        showocean=True, oceancolor="#e6f0f7",
+        showframe=False, lataxis_range=[-58, 85],
+    )
+    fig.update_layout(
+        height=560, margin={"l": 0, "r": 0, "t": 10, "b": 0},
+        legend={"orientation": "h", "y": -0.05, "x": 0.5, "xanchor": "center",
+                "title": None},
+    )
+    return fig
+
 # ---------------------------------------------------------------
 # 4. Tabs
 # ---------------------------------------------------------------
@@ -196,7 +214,9 @@ with tab_map:
             size_max=45, projection="natural earth",
             labels={map_col: map_label},
         )
-        fig_map.update_layout(height=550, margin={"l": 0, "r": 0, "t": 0, "b": 0})
+        fig_map.update_traces(marker={"opacity": 0.7,
+                                      "line": {"width": 0.5, "color": "white"}})
+        style_map(fig_map)
         st.plotly_chart(fig_map, width="stretch")
         st.caption("Bubble size shows the chosen measure and colour shows the region. "
                    "Places with a value of 0 are not drawn.")
@@ -221,7 +241,10 @@ with tab_map:
             color_continuous_scale="Viridis", projection="natural earth",
             labels={"colour_value": colour_title, map_col: map_label},
         )
-        fig_map.update_layout(height=550, margin={"l": 0, "r": 0, "t": 0, "b": 0})
+        fig_map.update_traces(marker_line_color="white", marker_line_width=0.3)
+        fig_map.update_layout(coloraxis_colorbar={"title": colour_title,
+                                                  "thickness": 12, "len": 0.6})
+        style_map(fig_map)
         st.plotly_chart(fig_map, width="stretch")
 
         not_mapped = filtered_df.loc[
@@ -311,7 +334,8 @@ with tab_model:
                 hover_data={"actual": True, "predicted": True, "iso": False},
                 color_discrete_map={"Correct": "#2a9d8f", "Wrong": "#e76f51"},
             )
-            fig_mm.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0})
+            style_map(fig_mm)
+            fig_mm.update_layout(height=420)
             st.plotly_chart(fig_mm, width="stretch")
 
         st.markdown("**Every test prediction**")
