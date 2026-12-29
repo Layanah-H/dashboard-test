@@ -121,29 +121,51 @@ with tab_charts:
                    "squash every other country into one corner. Territories with "
                    "a population of 0 are hidden here.")
 
-    # Chart 3: Region -> subregion breakdown (click a slice to zoom in)
+    # Chart 3: Region / subregion totals as a sorted bar chart
     with right:
         st.subheader("Where people live")
-        size_choice = st.radio("Size slices by", ["Population", "Number of countries"],
-                               horizontal=True)
-        sun_df = filtered_df.assign(count=1)
-        fig3 = px.sunburst(
-            sun_df, path=["region", "subregion"],
-            values="population" if size_choice == "Population" else "count",
-            color="region",
-        )
-        st.plotly_chart(fig3, width="stretch")
-        st.caption("Click a region to zoom into its subregions; click the centre to go back.")
+        g1, g2 = st.columns(2)
+        group_by = g1.radio("Group by", ["Region", "Subregion"], horizontal=True)
+        measure = g2.radio("Measure", ["Population", "Number of countries"],
+                           horizontal=True)
 
-    # Chart 4: Land borders histogram
+        group_col = "region" if group_by == "Region" else "subregion"
+        grouped = (
+            filtered_df.groupby(group_col)
+            .agg(population=("population", "sum"), countries=("country", "count"))
+            .reset_index()
+        )
+        value_col = "population" if measure == "Population" else "countries"
+        grouped = grouped.sort_values(value_col)
+
+        fig3 = px.bar(
+            grouped, x=value_col, y=group_col, orientation="h",
+            hover_data={"population": ":,", "countries": True},
+            labels={group_col: group_by, "population": "Population",
+                    "countries": "Number of countries"},
+        )
+        fig3.update_layout(height=max(350, 22 * len(grouped)))
+        st.plotly_chart(fig3, width="stretch")
+
+    # Chart 4: Number of land borders (one bar per count, one colour)
     st.subheader("How many neighbours do countries have?")
-    fig4 = px.histogram(
-        filtered_df, x="border_count", color="region",
-        labels={"border_count": "Number of land borders"},
-        hover_data=["country"],
+    border_groups = (
+        filtered_df.groupby("border_count")["country"]
+        .agg(countries="count",
+             examples=lambda names: ", ".join(sorted(names)[:5])
+             + ("…" if len(names) > 5 else ""))
+        .reset_index()
     )
-    fig4.update_layout(bargap=0.1, yaxis_title="Number of countries")
+    fig4 = px.bar(
+        border_groups, x="border_count", y="countries",
+        hover_data={"examples": True},
+        labels={"border_count": "Number of land borders",
+                "countries": "Number of countries", "examples": "Includes"},
+    )
+    fig4.update_layout(xaxis={"dtick": 1}, bargap=0.15)
     st.plotly_chart(fig4, width="stretch")
+    st.caption("Hover over a bar to see example countries. Countries with 0 land "
+               "borders are mostly islands.")
 
 # ----- Map tab ---------------------------------------------------
 with tab_map:
