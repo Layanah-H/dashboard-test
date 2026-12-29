@@ -26,6 +26,12 @@ def load_data():
     df["border_count"] = df["borders"].apply(
         lambda b: 0 if b in ("No borders", "") else len(b.split(","))
     )
+    # Turn border codes (e.g. "FRA, ESP") into country names (e.g. "France, Spain")
+    code_to_name = dict(zip(df["codes.alpha_3"], df["country"]))
+    df["neighbours"] = df["borders"].apply(
+        lambda b: "None" if b in ("No borders", "")
+        else ", ".join(code_to_name.get(c.strip(), c.strip()) for c in b.split(","))
+    )
     df["language_count"] = df["languages"].apply(
         lambda l: 0 if l in ("No official language", "") else len(l.split(","))
     )
@@ -147,25 +153,28 @@ with tab_charts:
         fig3.update_layout(height=max(350, 22 * len(grouped)))
         st.plotly_chart(fig3, width="stretch")
 
-    # Chart 4: Number of land borders (one bar per count, one colour)
-    st.subheader("How many neighbours do countries have?")
-    border_groups = (
-        filtered_df.groupby("border_count")["country"]
-        .agg(countries="count",
-             examples=lambda names: ", ".join(sorted(names)[:5])
-             + ("…" if len(names) > 5 else ""))
-        .reset_index()
-    )
+    # Chart 4: Countries with the most neighbours, by name
+    st.subheader("Which countries have the most neighbours?")
+    most = filtered_df[filtered_df["border_count"] > 0].nlargest(15, "border_count")
+    most = most.sort_values("border_count")
     fig4 = px.bar(
-        border_groups, x="border_count", y="countries",
-        hover_data={"examples": True},
-        labels={"border_count": "Number of land borders",
-                "countries": "Number of countries", "examples": "Includes"},
+        most, x="border_count", y="country", orientation="h",
+        hover_data={"neighbours": True, "border_count": False},
+        labels={"border_count": "Number of land borders", "country": "Country",
+                "neighbours": "Borders"},
     )
-    fig4.update_layout(xaxis={"dtick": 1}, bargap=0.15)
+    fig4.update_layout(height=500, xaxis={"dtick": 1})
     st.plotly_chart(fig4, width="stretch")
-    st.caption("Hover over a bar to see example countries. Countries with 0 land "
-               "borders are mostly islands.")
+    st.caption("Hover over a bar to see the neighbouring countries.")
+
+    # Look up any country's neighbours
+    pick = st.selectbox("Look up a country's neighbours",
+                        sorted(filtered_df["country"]), key="neighbour_pick")
+    row = filtered_df[filtered_df["country"] == pick].iloc[0]
+    if row["border_count"] == 0:
+        st.write(f"**{pick}** has no land borders.")
+    else:
+        st.write(f"**{pick}** borders {row['border_count']} countries: {row['neighbours']}")
 
 # ----- Map tab ---------------------------------------------------
 with tab_map:
