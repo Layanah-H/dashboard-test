@@ -212,58 +212,26 @@ with tab_charts:
                    "can be very different from its share of countries. Very small "
                    "slices (e.g. Antarctic) have no label; hover over them instead.")
 
-    left2, right2 = st.columns(2)
-
     # Chart 4 (bar): Countries with the most neighbours, by name
-    with left2:
-        st.subheader("Which countries have the most neighbours?")
-        most = (filtered_df[filtered_df["border_count"] > 0]
-                .nlargest(15, "border_count").sort_values("border_count"))
-        if most.empty:
-            st.info("None of the selected countries have land borders.")
-        else:
-            fig4 = px.bar(
-                most, x="border_count", y="country", orientation="h", color="region",
-                hover_data={"neighbours": True, "border_count": False, "region": False},
-                labels={"border_count": "Number of land borders", "country": "",
-                        "neighbours": "Borders"},
-            )
-            fig4.update_layout(height=480, xaxis={"dtick": 2},
-                               yaxis={"categoryorder": "total ascending"},
-                               legend={"orientation": "h", "y": -0.15, "title": None})
-            st.plotly_chart(fig4, width="stretch")
-            st.caption("Hover over a bar to see the neighbouring countries.")
-
-    # Chart 5 (line): How concentrated is the population?
-    with right2:
-        st.subheader("How concentrated is the population?")
-        ranked = (filtered_df.sort_values("population", ascending=False)
-                  .reset_index(drop=True))
-        total = ranked["population"].sum()
-        ranked["rank"] = ranked.index + 1
-        ranked["cumulative_share"] = ranked["population"].cumsum() / total * 100
-        top10 = ranked.loc[min(9, len(ranked) - 1), "cumulative_share"]
-        half = int((ranked["cumulative_share"] >= 50).idxmax()) + 1
-
-        fig5 = px.area(
-            ranked, x="rank", y="cumulative_share", hover_name="country",
-            labels={"rank": "Countries, from most to fewest people",
-                    "cumulative_share": "Share of population (%)"},
+    st.subheader("Which countries have the most neighbours?")
+    most = (filtered_df[filtered_df["border_count"] > 0]
+            .nlargest(15, "border_count").sort_values("border_count"))
+    if most.empty:
+        st.info("None of the selected countries have land borders.")
+    else:
+        fig4 = px.bar(
+            most, x="border_count", y="country", orientation="h", color="region",
+            hover_data={"neighbours": True, "border_count": False, "region": False},
+            labels={"border_count": "Number of land borders", "country": "",
+                    "neighbours": "Borders"},
         )
-        fig5.update_traces(line_color="#0072B2",
-                           hovertemplate="<b>%{hovertext}</b><br>Top %{x} countries "
-                                         "hold %{y:.1f}%<extra></extra>")
-        fig5.add_hline(y=50, line_dash="dot", line_color="grey")
-        fig5.add_vline(x=half, line_dash="dot", line_color="grey")
-        fig5.add_annotation(x=half, y=50, text=f"{half} countries = half",
-                            showarrow=True, arrowhead=2, ax=70, ay=35)
-        fig5.update_layout(height=480, yaxis={"range": [0, 101]})
-        st.plotly_chart(fig5, width="stretch")
-        st.markdown(f"**The {min(10, len(ranked))} most populous hold {top10:.0f}%** of "
-                    f"the people in this selection, and just **{half} of "
-                    f"{len(ranked)}** countries account for half.")
+        fig4.update_layout(height=480, xaxis={"dtick": 2},
+                           yaxis={"categoryorder": "total ascending"},
+                           legend={"orientation": "h", "y": -0.15, "title": None})
+        st.plotly_chart(fig4, width="stretch")
+        st.caption("Hover over a bar to see the neighbouring countries.")
 
-    # Chart 6 (heatmap): How the measures relate to each other
+    # Chart 5 (heatmap): How the measures relate to each other
     st.subheader("Which measures go together?")
     corr_cols = {v: k for k, v in METRICS.items()}
     if len(filtered_df) < 10:
