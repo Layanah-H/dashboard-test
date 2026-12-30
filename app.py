@@ -3,6 +3,7 @@ import os
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 st.set_page_config(page_title="Countries Dashboard", layout="wide")
@@ -35,7 +36,16 @@ def load_data():
     df["language_count"] = df["languages"].apply(
         lambda l: 0 if l in ("No official language", "") else len(l.split(","))
     )
+    df["timezone_count"] = df["timezones"].str.count("UTC")
     return df
+
+
+def explode_list(data, col, skip):
+    """One row per item in a comma-separated column (e.g. one row per language)."""
+    items = data[["country", "region", col]].copy()
+    items[col] = items[col].str.split(", ")
+    items = items.explode(col)
+    return items[~items[col].isin(skip)]
 
 
 df = load_data()
@@ -46,6 +56,7 @@ METRICS = {
     "Population density (people/km²)": "density",
     "Number of land borders": "border_count",
     "Number of official languages": "language_count",
+    "Number of time zones": "timezone_count",
 }
 
 # ---------------------------------------------------------------
@@ -105,13 +116,13 @@ def style_map(fig):
 # ---------------------------------------------------------------
 # 4. Tabs
 # ---------------------------------------------------------------
-tab_charts, tab_map, tab_table, tab_model = st.tabs(
-    ["Charts", "Map", "Data table", "Model"]
+tab_charts, tab_map, tab_profile, tab_diversity, tab_table, tab_model = st.tabs(
+    ["Charts", "Map", "Country profile", "Languages & currencies", "Data table", "Model"]
 )
 
 # ----- Charts tab ------------------------------------------------
 with tab_charts:
-    # Chart 1: Top N by a chosen metric
+    # Chart 1 (bar): Top N by a chosen measure
     st.subheader("Top countries by a chosen measure")
     col_a, col_b = st.columns([2, 1])
     metric_label = col_a.selectbox("Measure", list(METRICS.keys()))
@@ -121,14 +132,17 @@ with tab_charts:
     top = filtered_df.nlargest(top_n, metric_col)
     fig1 = px.bar(
         top, x="country", y=metric_col, color="region",
-        labels={metric_col: metric_label, "country": "Country"},
+        hover_data={"neighbours": True},
+        labels={metric_col: metric_label, "country": "Country",
+                "neighbours": "Land borders with"},
     )
     fig1.update_layout(xaxis={"categoryorder": "total descending"})
     st.plotly_chart(fig1, width="stretch")
+    st.caption("Hover over a bar to see the country's neighbours.")
 
     left, right = st.columns(2)
 
-    # Chart 2: Population vs area (log scales so tiny and huge countries both fit)
+    # Chart 2 (scatter): Population vs area
     with left:
         st.subheader("Population vs area")
         scatter_df = filtered_df[filtered_df["population"] > 0]
@@ -145,45 +159,69 @@ with tab_charts:
                    "squash every other country into one corner. Territories with "
                    "a population of 0 are hidden here.")
 
-    # Chart 3: Region / subregion totals as a sorted bar chart
+    # Chart 3 (donut): Each region's share
     with right:
-        st.subheader("Where people live")
-        g1, g2 = st.columns(2)
-        group_by = g1.radio("Group by", ["Region", "Subregion"], horizontal=True)
-        measure = g2.radio("Measure", ["Population", "Number of countries"],
-                           horizontal=True)
-
-        group_col = "region" if group_by == "Region" else "subregion"
-        grouped = (
-            filtered_df.groupby(group_col)
+        st.subheader("Each region's share")
+        share_by = st.radio("Share of", ["World population", "Countries & territories"],
+                            horizontal=True)
+        shares = (
+            filtered_df.groupby("region")
             .agg(population=("population", "sum"), countries=("country", "count"))
             .reset_index()
         )
-        value_col = "population" if measure == "Population" else "countries"
-        grouped = grouped.sort_values(value_col)
-
-        fig3 = px.bar(
-            grouped, x=value_col, y=group_col, orientation="h",
-            hover_data={"population": ":,", "countries": True},
-            labels={group_col: group_by, "population": "Population",
-                    "countries": "Number of countries"},
+        value_col = "population" if share_by == "World population" else "countries"
+        fig3 = px.pie(
+            shares, names="region", values=value_col, hole=0.5,
+            hover_data=["population", "countries"],
+            labels={"population": "Population", "countries": "Countries"},
         )
-        fig3.update_layout(height=max(350, 22 * len(grouped)))
+        fig3.update_traces(textposition="outside", textinfo="percent+label",
+                           sort=True)
+        fig3.update_layout(showlegend=False, margin={"t": 30, "b": 30})
         st.plotly_chart(fig3, width="stretch")
+        st.caption("Switch between the two views: a region's share of people "
+                   "can be very different from its share of countries.")
 
-    # Chart 4: Countries with the most neighbours, by name
-    st.subheader("Which countries have the most neighbours?")
-    most = filtered_df[filtered_df["border_count"] > 0].nlargest(15, "border_count")
-    most = most.sort_values("border_count")
-    fig4 = px.bar(
-        most, x="border_count", y="country", orientation="h",
-        hover_data={"neighbours": True, "border_count": False},
-        labels={"border_count": "Number of land borders", "country": "Country",
-                "neighbours": "Borders"},
+    # Chart 4 (box plot): How countries vary within each region
+    st.subheader("How much do countries differ within each region?")
+    box_label = st.selectbox(
+        "Compare", ["Population density (people/km²)", "Population", "Area (km²)",
+                    "Number of land borders", "Number of official languages"],
+        key="box_metric",
     )
-    fig4.update_layout(height=500, xaxis={"dtick": 1})
+    box_col = METRICS[box_label]
+    box_df = filtered_df[filtered_df[box_col] > 0] if box_col in (
+        "population", "area.kilometers", "density") else filtered_df
+    fig4 = px.box(
+        box_df, x="region", y=box_col, color="region", points="all",
+        hover_name="country",
+        log_y=box_col in ("population", "area.kilometers", "density"),
+        labels={box_col: box_label, "region": "Region"},
+    )
+    fig4.update_layout(showlegend=False)
     st.plotly_chart(fig4, width="stretch")
-    st.caption("Hover over a bar to see the neighbouring countries.")
+    st.caption("Each dot is a country (hover for its name). The box covers the "
+               "middle half of countries in that region and the line inside is "
+               "the median. Population, area and density use a log scale.")
+
+    # Chart 5 (heatmap): How the measures relate to each other
+    st.subheader("Which measures go together?")
+    corr_cols = {v: k for k, v in METRICS.items()}
+    if len(filtered_df) < 10:
+        st.info("Select more countries in the sidebar to see this chart "
+                "(correlations need at least 10).")
+    else:
+        corr = filtered_df[list(corr_cols)].corr(method="spearman").round(2)
+        corr = corr.rename(index=corr_cols, columns=corr_cols)
+        fig5 = px.imshow(corr, text_auto=True, zmin=-1, zmax=1,
+                         color_continuous_scale="RdBu", aspect="auto")
+        fig5.update_layout(height=450, coloraxis_colorbar={"title": "Correlation"})
+        st.plotly_chart(fig5, width="stretch")
+        st.caption("Spearman correlation: +1 means two measures rise together, -1 "
+                   "means one rises as the other falls, 0 means no clear link. "
+                   "Across all countries, bigger countries tend to have more people "
+                   "and more neighbours, while the number of languages has almost "
+                   "no link to size.")
 
     # Look up any country's neighbours
     pick = st.selectbox("Look up a country's neighbours",
@@ -254,6 +292,124 @@ with tab_map:
         if not_mapped:
             st.caption("Not shown on this map (no official ISO code): "
                        + ", ".join(not_mapped) + ". Switch to Bubbles to see them.")
+
+# ----- Country profile tab ---------------------------------------
+with tab_profile:
+    st.subheader("Country profile")
+    country = st.selectbox("Choose a country", sorted(df["country"]),
+                           index=sorted(df["country"]).index("France")
+                           if "France" in set(df["country"]) else 0,
+                           key="profile_pick")
+    c = df[df["country"] == country].iloc[0]
+    st.markdown(f"**{c['names.official']}** · {c['subregion']} ({c['region']}) · "
+                f"Capital: {c['capitals']}")
+
+    p1, p2, p3, p4 = st.columns(4)
+    p1.metric("Population", f"{c['population']:,}")
+    p2.metric("Area (km²)", f"{c['area.kilometers']:,.0f}")
+    p3.metric("Density (people/km²)", f"{c['density']:,.1f}")
+    p4.metric("Land borders", int(c["border_count"]))
+
+    left, right = st.columns([3, 2])
+
+    # Radar chart: where the country sits among all countries (percentiles)
+    with left:
+        st.markdown("**How it compares with the rest of the world**")
+        axes = list(METRICS.items())
+        pct = {label: (df[col] < c[col]).mean() * 100 for label, col in axes}
+        region_rows = df[df["region"] == c["region"]]
+        region_pct = {label: (df[col] < region_rows[col].median()).mean() * 100
+                      for label, col in axes}
+        labels = [label for label, _ in axes]
+        fig_radar = go.Figure()
+        fig_radar.add_trace(go.Scatterpolar(
+            r=[region_pct[l] for l in labels] + [region_pct[labels[0]]],
+            theta=labels + [labels[0]], fill="toself", opacity=0.35,
+            name=f"Typical {c['region']} country"))
+        fig_radar.add_trace(go.Scatterpolar(
+            r=[pct[l] for l in labels] + [pct[labels[0]]],
+            theta=labels + [labels[0]], fill="toself", opacity=0.6, name=country))
+        fig_radar.update_layout(
+            polar={"radialaxis": {"range": [0, 100], "ticksuffix": "%"}},
+            legend={"orientation": "h", "y": -0.15}, height=430,
+            margin={"t": 30, "b": 30})
+        st.plotly_chart(fig_radar, width="stretch")
+        st.caption("Each axis shows the share of all countries that this country is "
+                   "bigger than. 50% means it sits in the middle.")
+
+    # Location map + quick facts
+    with right:
+        st.markdown("**Where it is**")
+        fig_loc = px.scatter_geo(
+            pd.DataFrame({"lat": [c["coordinates.lat"]], "lon": [c["coordinates.lng"]],
+                          "name": [country]}),
+            lat="lat", lon="lon", hover_name="name", projection="orthographic")
+        fig_loc.update_traces(marker={"size": 14, "color": "#e76f51",
+                                      "line": {"width": 2, "color": "white"}})
+        fig_loc.update_geos(projection_rotation={"lon": c["coordinates.lng"],
+                                                 "lat": c["coordinates.lat"]},
+                            showcountries=True, countrycolor="#bbbbbb",
+                            showland=True, landcolor="#f2f2f2",
+                            showocean=True, oceancolor="#e6f0f7")
+        fig_loc.update_layout(height=300, margin={"l": 0, "r": 0, "t": 0, "b": 0})
+        st.plotly_chart(fig_loc, width="stretch")
+
+        world_rank = int((df["population"] > c["population"]).sum()) + 1
+        region_rank = int((region_rows["population"] > c["population"]).sum()) + 1
+        st.markdown(
+            f"- **Population rank:** #{world_rank} of {len(df)} in the world, "
+            f"#{region_rank} of {len(region_rows)} in {c['region']}\n"
+            f"- **Languages:** {c['languages']}\n"
+            f"- **Currency:** {c['currencies']}\n"
+            f"- **Neighbours:** {c['neighbours']}\n"
+            f"- **Landlocked:** {'Yes' if c['landlocked'] else 'No'}"
+        )
+
+# ----- Languages & currencies tab --------------------------------
+with tab_diversity:
+    st.subheader("Shared languages and currencies")
+    kind = st.radio("Show", ["Official languages", "Currencies"], horizontal=True)
+    if kind == "Official languages":
+        items = explode_list(filtered_df, "languages", {"No official language", ""})
+        col, word = "languages", "language"
+    else:
+        items = explode_list(filtered_df, "currencies", {"No currency", ""})
+        col, word = "currencies", "currency"
+
+    shared = (items.groupby(col)
+              .agg(countries=("country", "count"),
+                   examples=("country", lambda n: ", ".join(sorted(n)[:6])
+                             + ("…" if len(n) > 6 else "")))
+              .reset_index()
+              .sort_values("countries", ascending=False))
+    plural = "languages" if word == "language" else "currencies"
+    top_items = st.slider(f"How many {plural}", 10, 40, 20, key="diversity_n")
+
+    fig_tree = px.treemap(
+        shared.head(top_items), path=[col], values="countries",
+        color="countries", color_continuous_scale="Teal",
+        hover_data={"examples": True},
+    )
+    fig_tree.update_traces(texttemplate="%{label}<br>%{value} countries",
+                           hovertemplate="<b>%{label}</b><br>%{value} countries"
+                                         "<br>e.g. %{customdata[0]}<extra></extra>")
+    fig_tree.update_layout(height=480, margin={"l": 0, "r": 0, "t": 10, "b": 0},
+                           coloraxis_showscale=False)
+    st.plotly_chart(fig_tree, width="stretch")
+    st.caption(f"Each box is one {word}; bigger boxes are shared by more countries "
+               "and territories. Hover to see examples.")
+
+    st.markdown(f"**Which regions are most diverse?** Number of different "
+                f"{plural} used in each region")
+    diversity = (items.groupby("region")[col].nunique()
+                 .rename("different").reset_index()
+                 .sort_values("different", ascending=False))
+    fig_div = px.scatter(diversity, x="different", y="region", size="different",
+                         color="region", size_max=40,
+                         labels={"different": f"Different {plural}", "region": "Region"})
+    fig_div.update_layout(showlegend=False, height=330,
+                          yaxis={"categoryorder": "total ascending"})
+    st.plotly_chart(fig_div, width="stretch")
 
 # ----- Table tab -------------------------------------------------
 with tab_table:
