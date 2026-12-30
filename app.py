@@ -11,6 +11,13 @@ st.title("Countries Dashboard")
 st.caption("Data: REST Countries API, cleaned by our team. Use the sidebar to filter every chart at once.")
 
 DATA_FILE = "cleaned_countries.csv"
+
+# Same colour for each region in every chart (Okabe-Ito colour-blind-safe palette)
+REGION_COLORS = {
+    "Africa": "#E69F00", "Americas": "#009E73", "Asia": "#0072B2",
+    "Europe": "#CC79A7", "Oceania": "#56B4E9", "Antarctic": "#999999",
+}
+px.defaults.color_discrete_map = REGION_COLORS
 MODEL_FILE = "model_predictions.csv"  # saved by Person 2's model notebook
 
 
@@ -171,38 +178,68 @@ with tab_charts:
         )
         value_col = "population" if share_by == "World population" else "countries"
         fig3 = px.pie(
-            shares, names="region", values=value_col, hole=0.5,
+            shares, names="region", values=value_col, hole=0.5, color="region",
             hover_data=["population", "countries"],
             labels={"population": "Population", "countries": "Countries"},
         )
-        fig3.update_traces(textposition="outside", textinfo="percent+label",
-                           sort=True)
-        fig3.update_layout(showlegend=False, margin={"t": 30, "b": 30})
+        fig3.update_traces(textposition="inside", texttemplate="%{percent:.1%}",
+                           insidetextorientation="horizontal", sort=True,
+                           hovertemplate="<b>%{label}</b><br>%{percent:.1%}"
+                                         "<extra></extra>")
+        fig3.update_layout(
+            uniformtext_minsize=12, uniformtext_mode="hide",  # hide labels that don't fit
+            legend={"orientation": "h", "y": -0.05, "x": 0.5, "xanchor": "center"},
+            margin={"t": 20, "b": 20, "l": 10, "r": 10}, height=420)
         st.plotly_chart(fig3, width="stretch")
         st.caption("Switch between the two views: a region's share of people "
-                   "can be very different from its share of countries.")
+                   "can be very different from its share of countries. Very small "
+                   "slices (e.g. Antarctic) have no label; hover over them instead.")
 
-    # Chart 4 (box plot): How countries vary within each region
-    st.subheader("How much do countries differ within each region?")
-    box_label = st.selectbox(
+    # Chart 4 (dot chart): How countries vary within each region
+    st.subheader("How spread out are countries within each region?")
+    d1, d2 = st.columns([3, 1])
+    dot_label = d1.selectbox(
         "Compare", ["Population density (people/km²)", "Population", "Area (km²)",
                     "Number of land borders", "Number of official languages"],
         key="box_metric",
     )
-    box_col = METRICS[box_label]
-    box_df = filtered_df[filtered_df[box_col] > 0] if box_col in (
-        "population", "area.kilometers", "density") else filtered_df
-    fig4 = px.box(
-        box_df, x="region", y=box_col, color="region", points="all",
-        hover_name="country",
-        log_y=box_col in ("population", "area.kilometers", "density"),
-        labels={box_col: box_label, "region": "Region"},
-    )
-    fig4.update_layout(showlegend=False)
-    st.plotly_chart(fig4, width="stretch")
-    st.caption("Each dot is a country (hover for its name). The box covers the "
-               "middle half of countries in that region and the line inside is "
-               "the median. Population, area and density use a log scale.")
+    include_antarctic = d2.checkbox("Include Antarctic territories", value=False)
+    dot_col = METRICS[dot_label]
+    use_log = dot_col in ("population", "area.kilometers", "density")
+
+    dot_df = filtered_df if include_antarctic else filtered_df[filtered_df["region"] != "Antarctic"]
+    if use_log:
+        dot_df = dot_df[dot_df[dot_col] > 0]
+
+    if dot_df.empty:
+        st.info("No countries to show with the current filters.")
+    else:
+        medians = dot_df.groupby("region")[dot_col].median().sort_values(ascending=False)
+        order = list(medians.index)
+
+        fig4 = px.strip(
+            dot_df, x="region", y=dot_col, color="region", hover_name="country",
+            category_orders={"region": order}, log_y=use_log,
+            hover_data={dot_col: ":,.1f", "region": False},
+            labels={dot_col: dot_label, "region": "Region"},
+        )
+        fig4.update_traces(jitter=0.6, marker={"size": 7, "opacity": 0.65})
+        # Median of each region as a white diamond
+        fig4.add_trace(go.Scatter(
+            x=order, y=medians.values, mode="markers", name="Median",
+            marker={"symbol": "diamond", "size": 16, "color": "white",
+                    "line": {"width": 2, "color": "black"}},
+            hovertemplate="<b>%{x}</b> median: %{y:,.1f}<extra></extra>",
+        ))
+        fig4.update_layout(showlegend=False, height=480)
+        if use_log:
+            fig4.update_yaxes(dtick=1)  # label only 1, 10, 100, 1000 ...
+        st.plotly_chart(fig4, width="stretch")
+        st.caption("Each dot is one country (hover for its name) and the white "
+                   "diamond is the region's median, the middle value. Regions are "
+                   "sorted from highest to lowest median."
+                   + (" A log scale is used so very small and very large values "
+                      "both fit." if use_log else ""))
 
     # Chart 5 (heatmap): How the measures relate to each other
     st.subheader("Which measures go together?")
