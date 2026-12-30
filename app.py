@@ -129,6 +129,23 @@ tab_charts, tab_map, tab_profile, tab_diversity, tab_table, tab_model = st.tabs(
 
 # ----- Charts tab ------------------------------------------------
 with tab_charts:
+    # Key facts for the current filters
+    st.subheader("Key facts")
+    populated = filtered_df[filtered_df["population"] > 0]
+    biggest = filtered_df.loc[filtered_df["population"].idxmax()]
+    largest = filtered_df.loc[filtered_df["area.kilometers"].idxmax()]
+    densest = populated.loc[populated["density"].idxmax()] if not populated.empty else biggest
+    most_nb = filtered_df.loc[filtered_df["border_count"].idxmax()]
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Most people", biggest["country"], f"{biggest['population']:,}",
+              delta_color="off")
+    k2.metric("Largest area", largest["country"],
+              f"{largest['area.kilometers']:,.0f} km²", delta_color="off")
+    k3.metric("Most crowded", densest["country"],
+              f"{densest['density']:,.0f} people/km²", delta_color="off")
+    k4.metric("Most neighbours", most_nb["country"],
+              f"{int(most_nb['border_count'])} land borders", delta_color="off")
+
     # Chart 1 (bar): Top N by a chosen measure
     st.subheader("Top countries by a chosen measure")
     col_a, col_b = st.columns([2, 1])
@@ -195,53 +212,58 @@ with tab_charts:
                    "can be very different from its share of countries. Very small "
                    "slices (e.g. Antarctic) have no label; hover over them instead.")
 
-    # Chart 4 (dot chart): How countries vary within each region
-    st.subheader("How spread out are countries within each region?")
-    d1, d2 = st.columns([3, 1])
-    dot_label = d1.selectbox(
-        "Compare", ["Population density (people/km²)", "Population", "Area (km²)",
-                    "Number of land borders", "Number of official languages"],
-        key="box_metric",
-    )
-    include_antarctic = d2.checkbox("Include Antarctic territories", value=False)
-    dot_col = METRICS[dot_label]
-    use_log = dot_col in ("population", "area.kilometers", "density")
+    left2, right2 = st.columns(2)
 
-    dot_df = filtered_df if include_antarctic else filtered_df[filtered_df["region"] != "Antarctic"]
-    if use_log:
-        dot_df = dot_df[dot_df[dot_col] > 0]
+    # Chart 4 (bar): Countries with the most neighbours, by name
+    with left2:
+        st.subheader("Which countries have the most neighbours?")
+        most = (filtered_df[filtered_df["border_count"] > 0]
+                .nlargest(15, "border_count").sort_values("border_count"))
+        if most.empty:
+            st.info("None of the selected countries have land borders.")
+        else:
+            fig4 = px.bar(
+                most, x="border_count", y="country", orientation="h", color="region",
+                hover_data={"neighbours": True, "border_count": False, "region": False},
+                labels={"border_count": "Number of land borders", "country": "",
+                        "neighbours": "Borders"},
+            )
+            fig4.update_layout(height=480, xaxis={"dtick": 2},
+                               yaxis={"categoryorder": "total ascending"},
+                               legend={"orientation": "h", "y": -0.15, "title": None})
+            st.plotly_chart(fig4, width="stretch")
+            st.caption("Hover over a bar to see the neighbouring countries.")
 
-    if dot_df.empty:
-        st.info("No countries to show with the current filters.")
-    else:
-        medians = dot_df.groupby("region")[dot_col].median().sort_values(ascending=False)
-        order = list(medians.index)
+    # Chart 5 (line): How concentrated is the population?
+    with right2:
+        st.subheader("How concentrated is the population?")
+        ranked = (filtered_df.sort_values("population", ascending=False)
+                  .reset_index(drop=True))
+        total = ranked["population"].sum()
+        ranked["rank"] = ranked.index + 1
+        ranked["cumulative_share"] = ranked["population"].cumsum() / total * 100
+        top10 = ranked.loc[min(9, len(ranked) - 1), "cumulative_share"]
+        half = int((ranked["cumulative_share"] >= 50).idxmax()) + 1
 
-        fig4 = px.strip(
-            dot_df, x="region", y=dot_col, color="region", hover_name="country",
-            category_orders={"region": order}, log_y=use_log,
-            hover_data={dot_col: ":,.1f", "region": False},
-            labels={dot_col: dot_label, "region": "Region"},
+        fig5 = px.area(
+            ranked, x="rank", y="cumulative_share", hover_name="country",
+            labels={"rank": "Countries, from most to fewest people",
+                    "cumulative_share": "Share of population (%)"},
         )
-        fig4.update_traces(jitter=0.6, marker={"size": 7, "opacity": 0.65})
-        # Median of each region as a white diamond
-        fig4.add_trace(go.Scatter(
-            x=order, y=medians.values, mode="markers", name="Median",
-            marker={"symbol": "diamond", "size": 16, "color": "white",
-                    "line": {"width": 2, "color": "black"}},
-            hovertemplate="<b>%{x}</b> median: %{y:,.1f}<extra></extra>",
-        ))
-        fig4.update_layout(showlegend=False, height=480)
-        if use_log:
-            fig4.update_yaxes(dtick=1)  # label only 1, 10, 100, 1000 ...
-        st.plotly_chart(fig4, width="stretch")
-        st.caption("Each dot is one country (hover for its name) and the white "
-                   "diamond is the region's median, the middle value. Regions are "
-                   "sorted from highest to lowest median."
-                   + (" A log scale is used so very small and very large values "
-                      "both fit." if use_log else ""))
+        fig5.update_traces(line_color="#0072B2",
+                           hovertemplate="<b>%{hovertext}</b><br>Top %{x} countries "
+                                         "hold %{y:.1f}%<extra></extra>")
+        fig5.add_hline(y=50, line_dash="dot", line_color="grey")
+        fig5.add_vline(x=half, line_dash="dot", line_color="grey")
+        fig5.add_annotation(x=half, y=50, text=f"{half} countries = half",
+                            showarrow=True, arrowhead=2, ax=70, ay=35)
+        fig5.update_layout(height=480, yaxis={"range": [0, 101]})
+        st.plotly_chart(fig5, width="stretch")
+        st.markdown(f"**The {min(10, len(ranked))} most populous hold {top10:.0f}%** of "
+                    f"the people in this selection, and just **{half} of "
+                    f"{len(ranked)}** countries account for half.")
 
-    # Chart 5 (heatmap): How the measures relate to each other
+    # Chart 6 (heatmap): How the measures relate to each other
     st.subheader("Which measures go together?")
     corr_cols = {v: k for k, v in METRICS.items()}
     if len(filtered_df) < 10:
