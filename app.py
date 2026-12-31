@@ -683,8 +683,8 @@ with tab_model:
         majority = model_df["actual"].value_counts(normalize=True).max()
         m1, m2, m3 = st.columns(3)
         m1.metric("Test countries", len(model_df))
-        m2.metric("Model accuracy", f"{accuracy:.1%}")
-        m3.metric("Always guessing the most common answer", f"{majority:.1%}")
+        m2.metric("Model accuracy", f"{accuracy:.0%}")
+        m3.metric("Always guessing the most common answer", f"{majority:.0%}")
         # Warn if the model is no better than always guessing
         if accuracy <= majority:
             st.warning("The model is no more accurate than always guessing the most "
