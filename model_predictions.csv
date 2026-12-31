@@ -1,53 +1,53 @@
 ,subregion,Correct Answers,Predicted Answers
-66,Central America,False,False
-45,South America,False,False
-9,Caribbean,False,False
-73,South America,False,False
-136,Western Africa,True,False
-104,South-Eastern Asia,False,False
-205,Central Europe,True,False
-247,Melanesia,False,False
-125,Southern Africa,True,False
-211,,False,False
-84,Western Europe,False,False
-33,South-Eastern Asia,False,False
-254,Western Asia,False,False
-68,Middle Africa,False,False
-46,Eastern Asia,False,False
-108,Northern Europe,False,False
-6,Middle Africa,False,False
+165,Southern Europe,False,False
+186,Eastern Africa,False,False
+82,Western Africa,False,False
 30,South America,False,False
-101,Central Europe,True,False
-55,Caribbean,False,False
+9,Caribbean,False,False
+6,Middle Africa,False,False
+200,Eastern Africa,False,False
 24,North America,False,False
-177,South America,False,False
-204,Caribbean,False,False
-132,Eastern Africa,False,False
-167,Northern Europe,False,False
+120,Central Asia,True,True
+101,Central Europe,True,True
+114,Western Asia,False,False
+55,Caribbean,False,False
+33,South-Eastern Asia,False,False
+162,Australia and New Zealand,False,False
+97,Caribbean,False,False
+231,Caribbean,False,False
+45,South America,False,False
+73,South America,False,False
+252,Northern Africa,False,False
+225,Eastern Africa,False,False
 15,Western Asia,True,False
-181,Southern Europe,False,False
-226,Eastern Africa,False,False
-234,Western Asia,False,False
-142,Eastern Africa,False,False
-19,Caribbean,False,False
-242,North America,False,False
-67,Northern Europe,False,False
-199,Western Africa,False,False
-10,South America,False,False
-109,Western Asia,False,False
-60,Northern Europe,False,False
-119,Southeast Europe,True,False
-92,Central America,False,False
-25,Southern Asia,True,False
-75,Melanesia,False,False
-18,Southern Asia,False,False
-147,Eastern Asia,True,False
-137,Southern Europe,False,False
-170,Western Asia,False,False
-175,Melanesia,False,False
-256,Southern Africa,True,False
-152,South-Eastern Asia,False,False
-183,Western Asia,False,False
 90,Caribbean,False,False
-164,Eastern Asia,False,False
+223,Eastern Asia,False,False
+240,Northern Europe,False,False
+208,Eastern Africa,False,False
+19,Caribbean,False,False
+159,Western Africa,True,False
+192,North America,False,False
+255,Southern Africa,True,True
+181,Caribbean,False,False
+243,Caribbean,False,False
+182,Western Asia,False,False
+10,South America,False,False
+175,South America,True,False
+67,Northern Europe,False,False
+86,Southern Europe,False,False
+206,Melanesia,False,False
+25,Southern Asia,True,False
+127,Western Europe,True,False
+18,Southern Asia,False,False
+241,North America,False,False
+144,Eastern Europe,True,False
+216,Northern Africa,False,False
+68,Middle Africa,False,False
+108,Northern Europe,False,False
+84,Western Europe,False,False
+146,Eastern Asia,True,False
+173,Central America,False,False
 16,Caribbean,False,False
+150,Eastern Africa,False,False
+172,Western Asia,False,False
+190,Caribbean,False,False
